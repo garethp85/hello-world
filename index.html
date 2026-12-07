@@ -1,0 +1,295 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#f5f4f0">
+    <title>Timer</title>
+    <style>
+      :root {
+        color-scheme: light;
+        font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+        color: #20231f;
+        background: #f5f4f0;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        min-width: 280px;
+        min-height: 100vh;
+        margin: 0;
+        display: grid;
+        place-items: center;
+        padding: 24px;
+      }
+
+      main {
+        width: min(100%, 420px);
+        padding: 40px;
+        text-align: center;
+        background: #fff;
+        border: 1px solid #e8e7e1;
+        border-radius: 24px;
+        box-shadow: 0 20px 60px rgb(34 39 31 / 8%);
+      }
+
+      h1 {
+        margin: 0 0 28px;
+        font-size: 1rem;
+        font-weight: 650;
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
+      }
+
+      #display {
+        margin: 0;
+        font-size: clamp(4rem, 20vw, 6.5rem);
+        font-variant-numeric: tabular-nums;
+        font-weight: 650;
+        letter-spacing: -0.07em;
+        line-height: 1;
+      }
+
+      #status {
+        min-height: 1.5em;
+        margin: 16px 0 28px;
+        color: #70766e;
+      }
+
+      .duration {
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        gap: 12px;
+        margin-bottom: 28px;
+      }
+
+      .duration label {
+        display: grid;
+        gap: 6px;
+        color: #70766e;
+        font-size: 0.75rem;
+      }
+
+      .duration input {
+        width: 76px;
+        padding: 10px 8px;
+        border: 1px solid #d9ddd5;
+        border-radius: 10px;
+        background: #fff;
+        color: inherit;
+        font: inherit;
+        font-size: 1.15rem;
+        text-align: center;
+      }
+
+      .duration input:focus-visible,
+      button:focus-visible {
+        outline: 3px solid #a6d9ba;
+        outline-offset: 3px;
+      }
+
+      .duration input:disabled {
+        background: #f5f4f0;
+        color: #70766e;
+      }
+
+      .controls {
+        display: flex;
+        justify-content: center;
+        gap: 12px;
+      }
+
+      button {
+        min-width: 112px;
+        padding: 12px 20px;
+        border: 0;
+        border-radius: 12px;
+        background: #236b45;
+        color: #fff;
+        font: inherit;
+        font-weight: 650;
+        cursor: pointer;
+      }
+
+      button:hover:not(:disabled) {
+        background: #195537;
+      }
+
+      button.secondary {
+        min-width: 90px;
+        background: #eef0eb;
+        color: #343a33;
+      }
+
+      button.secondary:hover:not(:disabled) {
+        background: #e2e5df;
+      }
+
+      button:disabled {
+        cursor: not-allowed;
+        opacity: 0.55;
+      }
+
+      @media (max-width: 380px) {
+        main {
+          padding: 32px 20px;
+        }
+
+        .controls {
+          gap: 8px;
+        }
+
+        button {
+          min-width: 100px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Timer</h1>
+      <p id="display" role="timer" aria-label="5 minutes 0 seconds">05:00</p>
+      <p id="status" role="status" aria-live="polite">Set a duration and press start.</p>
+
+      <div class="duration" aria-label="Timer duration">
+        <label>
+          Minutes
+          <input id="minutes" type="number" min="0" max="99" value="5" inputmode="numeric">
+        </label>
+        <span aria-hidden="true">:</span>
+        <label>
+          Seconds
+          <input id="seconds" type="number" min="0" max="59" value="0" inputmode="numeric">
+        </label>
+      </div>
+
+      <div class="controls">
+        <button id="toggle" type="button">Start</button>
+        <button id="reset" class="secondary" type="button">Reset</button>
+      </div>
+    </main>
+
+    <script>
+      const display = document.querySelector("#display");
+      const status = document.querySelector("#status");
+      const minutesInput = document.querySelector("#minutes");
+      const secondsInput = document.querySelector("#seconds");
+      const toggleButton = document.querySelector("#toggle");
+      const resetButton = document.querySelector("#reset");
+
+      let remainingMs = 5 * 60 * 1000;
+      let endTime = 0;
+      let intervalId = null;
+      let running = false;
+
+      function selectedDuration() {
+        const minutes = Number(minutesInput.value);
+        const seconds = Number(secondsInput.value);
+        if (
+          !Number.isInteger(minutes) ||
+          !Number.isInteger(seconds) ||
+          minutes < 0 ||
+          minutes > 99 ||
+          seconds < 0 ||
+          seconds > 59
+        ) {
+          return null;
+        }
+        return (minutes * 60 + seconds) * 1000;
+      }
+
+      function render() {
+        const totalSeconds = Math.ceil(remainingMs / 1000);
+        const minutes = Math.floor(totalSeconds / 60);
+        const seconds = totalSeconds % 60;
+        display.textContent = `${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`;
+        display.setAttribute("aria-label", `${minutes} minutes ${seconds} seconds`);
+        document.title = `${display.textContent} · Timer`;
+      }
+
+      function finish() {
+        clearInterval(intervalId);
+        intervalId = null;
+        running = false;
+        remainingMs = 0;
+        render();
+        toggleButton.textContent = "Start";
+        minutesInput.disabled = false;
+        secondsInput.disabled = false;
+        status.textContent = "Time's up!";
+      }
+
+      function tick() {
+        remainingMs = Math.max(0, endTime - Date.now());
+        render();
+        if (remainingMs === 0) finish();
+      }
+
+      function start() {
+        if (remainingMs === 0) remainingMs = selectedDuration() ?? 0;
+        if (remainingMs === 0) {
+          status.textContent = "Choose a duration greater than zero.";
+          return;
+        }
+        running = true;
+        endTime = Date.now() + remainingMs;
+        toggleButton.textContent = "Pause";
+        minutesInput.disabled = true;
+        secondsInput.disabled = true;
+        status.textContent = "Timer is running.";
+        intervalId = window.setInterval(tick, 100);
+        tick();
+      }
+
+      function pause() {
+        remainingMs = Math.max(0, endTime - Date.now());
+        clearInterval(intervalId);
+        intervalId = null;
+        running = false;
+        render();
+        toggleButton.textContent = "Start";
+        minutesInput.disabled = false;
+        secondsInput.disabled = false;
+        status.textContent = "Timer paused.";
+      }
+
+      toggleButton.addEventListener("click", () => {
+        if (running) {
+          pause();
+        } else {
+          start();
+        }
+      });
+
+      resetButton.addEventListener("click", () => {
+        clearInterval(intervalId);
+        intervalId = null;
+        running = false;
+        remainingMs = selectedDuration() ?? 0;
+        render();
+        toggleButton.textContent = "Start";
+        minutesInput.disabled = false;
+        secondsInput.disabled = false;
+        status.textContent = "Set a duration and press start.";
+      });
+
+      for (const input of [minutesInput, secondsInput]) {
+        input.addEventListener("input", () => {
+          if (running) return;
+          const duration = selectedDuration();
+          remainingMs = duration ?? 0;
+          render();
+          status.textContent = duration === null
+            ? "Enter minutes from 0 to 99 and seconds from 0 to 59."
+            : "Set a duration and press start.";
+        });
+      }
+
+      render();
+    </script>
+  </body>
+</html>
